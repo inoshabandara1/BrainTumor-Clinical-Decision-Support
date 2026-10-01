@@ -83,3 +83,9 @@ ai-model/misclassified_v3/
 ai-model/*_result.jpg
 ai-model/*_mask.jpg
 ai-model/*_overlay.jpg
+
+# TFLite model files
+*.tflite
+
+# Android generated build directory
+mobile_app/android/build/

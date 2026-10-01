@@ -4,8 +4,16 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'tflite_service.dart';
 
-void main() {
+import 'package:image/image.dart' as img;
+
+final tfliteService = TFLiteService();
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await tfliteService.loadModel();
+
   runApp(const NeuroScanAI());
 }
 
@@ -166,109 +174,109 @@ class _HomeScreenState extends State<HomeScreen> {
   // ==========================================================
 
   Future<void> analyzeMRI() async {
-    // --------------------------------------------------------
-    // CHECK IMAGE
-    // --------------------------------------------------------
-
-    if (selectedImageBytes == null || selectedFileName == null) {
+    if (selectedImageBytes == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select an MRI image first.')),
       );
-
       return;
     }
-
-    // --------------------------------------------------------
-    // START LOADING
-    // --------------------------------------------------------
 
     setState(() {
       isAnalyzing = true;
     });
 
     try {
-      // ------------------------------------------------------
-      // CREATE MULTIPART REQUEST
-      // ------------------------------------------------------
+      final bytes = selectedImageBytes!;
 
-      final request = http.MultipartRequest('POST', Uri.parse(apiUrl));
+      if (bytes == null) {
+        throw Exception('Could not read the selected image.');
+      }
 
-      // ------------------------------------------------------
-      // ADD MRI IMAGE
-      // ------------------------------------------------------
+      // Decode image
+      final originalImage = img.decodeImage(bytes);
 
-      request.files.add(
-        http.MultipartFile.fromBytes(
-          'file',
-          selectedImageBytes!,
-          filename: selectedFileName!,
-        ),
+      if (originalImage == null) {
+        throw Exception('Could not decode the selected image.');
+      }
+
+      // Resize to model input size: 224 x 224
+      final resizedImage = img.copyResize(
+        originalImage,
+        width: 224,
+        height: 224,
       );
 
-      // ------------------------------------------------------
-      // SEND REQUEST
-      // ------------------------------------------------------
+      // Create Float32 input
+      final input = Float32List(224 * 224 * 3);
 
-      final streamedResponse = await request.send();
+      int index = 0;
 
-      // ------------------------------------------------------
-      // READ RESPONSE
-      // ------------------------------------------------------
+      for (int y = 0; y < 224; y++) {
+        for (int x = 0; x < 224; x++) {
+          final pixel = resizedImage.getPixel(x, y);
 
-      final response = await http.Response.fromStream(streamedResponse);
-
-      // ------------------------------------------------------
-      // CHECK HTTP STATUS
-      // ------------------------------------------------------
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-
-        // ----------------------------------------------------
-        // OPEN RESULT SCREEN
-        // ----------------------------------------------------
-
-        if (!mounted) return;
-
-        Navigator.push(
-          context,
-
-          MaterialPageRoute(
-            builder:
-                (context) => ResultScreen(
-                  imageBytes: selectedImageBytes!,
-                  fileName: selectedFileName!,
-                  result: data,
-                ),
-          ),
-        );
-      } else {
-        // ----------------------------------------------------
-        // API ERROR
-        // ----------------------------------------------------
-
-        String errorMessage = 'Prediction failed.';
-
-        try {
-          final errorData = jsonDecode(response.body);
-
-          if (errorData['detail'] != null) {
-            errorMessage = errorData['detail'].toString();
-          }
-        } catch (_) {}
-
-        throw Exception(errorMessage);
+          input[index++] = pixel.r.toDouble();
+          input[index++] = pixel.g.toDouble();
+          input[index++] = pixel.b.toDouble();
+        }
       }
+
+      // Run TFLite prediction
+      final probabilities = await tfliteService.predict(input);
+
+      // Find highest probability class
+      int predictedIndex = 0;
+
+      for (int i = 1; i < probabilities.length; i++) {
+        if (probabilities[i] > probabilities[predictedIndex]) {
+          predictedIndex = i;
+        }
+      }
+
+      final predictedClass = tfliteService.classNames[predictedIndex];
+
+      final confidence = probabilities[predictedIndex] * 100;
+
+      final probabilityMap = {
+        'glioma': double.parse((probabilities[0] * 100).toStringAsFixed(2)),
+        'meningioma': double.parse((probabilities[1] * 100).toStringAsFixed(2)),
+        'notumor': double.parse((probabilities[2] * 100).toStringAsFixed(2)),
+        'pituitary': double.parse((probabilities[3] * 100).toStringAsFixed(2)),
+      };
+
+      // Move to result screen
+      if (!mounted) return;
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder:
+              (context) => ResultScreen(
+                imageBytes: selectedImageBytes!,
+                fileName: selectedFileName ?? 'MRI Image',
+                result: {
+                  'predicted_class': predictedClass,
+                  'confidence': double.parse(confidence.toStringAsFixed(2)),
+                  'probabilities': probabilityMap,
+                  'clinical_message':
+                      'The model classified the MRI as $predictedClass. '
+                      'Clinical and radiological review is required to '
+                      'confirm the finding and determine the appropriate next steps.',
+                  'disclaimer':
+                      'This AI output is for decision-support purposes only '
+                      'and must not be used as a standalone diagnosis.',
+                },
+              ),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: const Color(0xFFDC2626),
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Prediction failed: $e')));
 
-          content: Text('Analysis failed: $e'),
-        ),
-      );
+      print('Prediction error: $e');
     } finally {
       if (mounted) {
         setState(() {
