@@ -74,3 +74,57 @@ if __name__ == "__main__":
     print("Confidence:", result["confidence"])
     print("Clinical Message:", result["clinical_message"])
     print("Disclaimer:", result["disclaimer"])
+def generate_progression_decision_support(
+    progression_status,
+    percentage_change
+):
+    """
+    Generate informational clinical decision-support guidance
+    based on tumor progression status.
+
+    This output is supportive information only and does not
+    replace assessment by a qualified medical professional.
+    """
+
+    if progression_status == "Progressive Disease":
+
+        message = (
+            f"The analysis indicates a {percentage_change:.2f}% "
+            "increase in tumor volume, classified as Progressive "
+            "Disease. Clinical and radiological review is recommended "
+            "to assess the finding and determine appropriate next steps."
+        )
+
+    elif progression_status == "Positive Response":
+
+        message = (
+            f"The analysis indicates a {abs(percentage_change):.2f}% "
+            "reduction in tumor volume, classified as Positive Response. "
+            "Clinical and radiological review is recommended to assess "
+            "the treatment response."
+        )
+
+    elif progression_status == "Stable Disease":
+
+        message = (
+            f"The analysis indicates a {percentage_change:.2f}% change "
+            "in tumor volume, classified as Stable Disease. Continued "
+            "clinical and radiological follow-up should be considered."
+        )
+
+    else:
+
+        message = (
+            "The progression status could not be determined. "
+            "Professional clinical review is recommended."
+        )
+
+    return {
+        "progression_status": progression_status,
+        "percentage_change": round(percentage_change, 2),
+        "clinical_message": message,
+        "disclaimer": (
+            "This AI output is for decision-support purposes "
+            "only and must not be used as a standalone diagnosis."
+        )
+    }

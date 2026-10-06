@@ -1507,7 +1507,7 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
   // FASTAPI PROGRESSION URL
   // ----------------------------------------------------------
 
-  static const String apiUrl = 'http://127.0.0.1:8000/progression';
+  static const String apiUrl = 'http://172.20.10.5:8000/progression';
 
   // ----------------------------------------------------------
   // CONTROLLERS

@@ -14,12 +14,12 @@ def calculate_percentage_change(baseline, followup):
             "Follow-up value cannot be negative."
         )
 
-    percentage_change = (
-        (followup - baseline) / baseline
-    ) * 100
+    percentage_change = round(
+        ((followup - baseline) / baseline) * 100,
+        2
+    )
 
     return percentage_change
-
 
 def classify_progression(percentage_change):
     """

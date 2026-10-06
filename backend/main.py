@@ -41,7 +41,8 @@ from progression.progression_engine import (
 )
 
 from backend.decision_support import (
-    generate_decision_support
+    generate_decision_support,
+    generate_progression_decision_support
 )
 
 
@@ -355,6 +356,14 @@ def progression(
             baseline=request.baseline,
             followup=request.followup
         )
+
+        decision_support = generate_progression_decision_support(
+            progression_status=result["status"],
+            percentage_change=result["percentage_change"]
+        )
+
+        result["clinical_message"] = decision_support["clinical_message"]
+        result["disclaimer"] = decision_support["disclaimer"]
 
         return result
 

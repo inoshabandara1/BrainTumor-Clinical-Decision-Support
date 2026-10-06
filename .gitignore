@@ -89,3 +89,22 @@ ai-model/*_overlay.jpg
 
 # Android generated build directory
 mobile_app/android/build/
+
+
+# ==============================
+# Brain Tumor Project - Large / Local Data
+# ==============================
+
+segmentation-dataset/
+
+ai-model/progression/*.pth
+ai-model/progression/*.csv
+ai-model/progression/*.png
+
+ai-model/misclassified/
+
+mobile_app/models/
+mobile-app/
+
+0
+THRESHOLD
