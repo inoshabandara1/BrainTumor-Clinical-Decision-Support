@@ -40,6 +40,10 @@ from progression.progression_engine import (
     analyze_progression
 )
 
+from progression.tumor_volume_predictor import (
+    predict_tumor_volume
+)
+
 from backend.decision_support import (
     generate_decision_support,
     generate_progression_decision_support
@@ -380,5 +384,251 @@ def progression(
 
         raise HTTPException(
             status_code=500,
-            detail=f"Progression analysis failed: {str(e)}"
+            detail=f"Progression analysis failed: {str(e)}")
+        # ============================================================
+# AUTOMATIC MRI PROGRESSION ENDPOINT
+# ============================================================
+
+@app.post("/progression/mri")
+async def progression_from_mri(
+    baseline_file: UploadFile = File(...),
+    followup_file: UploadFile = File(...)
+):
+
+    try:
+
+        # ----------------------------------------------------
+        # CHECK FILE TYPES
+        # ----------------------------------------------------
+
+        allowed_extensions = {
+            ".nii",
+            ".gz"
+        }
+
+        baseline_name = (
+            baseline_file.filename or ""
+        )
+
+        followup_name = (
+            followup_file.filename or ""
+        )
+
+        if not (
+            baseline_name.endswith(".nii.gz")
+            or baseline_name.endswith(".nii")
+        ):
+
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Baseline file must be a "
+                    "NIfTI MRI file (.nii or .nii.gz)."
+                )
+            )
+
+        if not (
+            followup_name.endswith(".nii.gz")
+            or followup_name.endswith(".nii")
+        ):
+
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Follow-up file must be a "
+                    "NIfTI MRI file (.nii or .nii.gz)."
+                )
+            )
+
+        # ----------------------------------------------------
+        # CREATE TEMPORARY FILES
+        # ----------------------------------------------------
+
+        import tempfile
+
+        baseline_suffix = (
+            ".nii.gz"
+            if baseline_name.endswith(".nii.gz")
+            else ".nii"
+        )
+
+        followup_suffix = (
+            ".nii.gz"
+            if followup_name.endswith(".nii.gz")
+            else ".nii"
+        )
+
+        baseline_temp = tempfile.NamedTemporaryFile(
+            delete=False,
+            suffix=baseline_suffix
+        )
+
+        followup_temp = tempfile.NamedTemporaryFile(
+            delete=False,
+            suffix=followup_suffix
+        )
+
+        try:
+
+            # ------------------------------------------------
+            # SAVE UPLOADED MRI FILES
+            # ------------------------------------------------
+
+            baseline_content = (
+                await baseline_file.read()
+            )
+
+            followup_content = (
+                await followup_file.read()
+            )
+
+            baseline_temp.write(
+                baseline_content
+            )
+
+            followup_temp.write(
+                followup_content
+            )
+
+            baseline_temp.close()
+            followup_temp.close()
+
+            # ------------------------------------------------
+            # PREDICT BASELINE VOLUME
+            # ------------------------------------------------
+
+            baseline_result = (
+                predict_tumor_volume(
+                    baseline_temp.name
+                )
+            )
+
+            # ------------------------------------------------
+            # PREDICT FOLLOW-UP VOLUME
+            # ------------------------------------------------
+
+            followup_result = (
+                predict_tumor_volume(
+                    followup_temp.name
+                )
+            )
+
+            baseline_volume = (
+                baseline_result[
+                    "tumor_volume_ml"
+                ]
+            )
+
+            followup_volume = (
+                followup_result[
+                    "tumor_volume_ml"
+                ]
+            )
+
+            # ------------------------------------------------
+            # PROGRESSION ANALYSIS
+            # ------------------------------------------------
+
+            progression_result = (
+                analyze_progression(
+                    baseline=baseline_volume,
+                    followup=followup_volume
+                )
+            )
+
+            # ------------------------------------------------
+            # DECISION SUPPORT
+            # ------------------------------------------------
+
+            decision_support = (
+                generate_progression_decision_support(
+                    progression_status=
+                        progression_result["status"],
+                    percentage_change=
+                        progression_result[
+                            "percentage_change"
+                        ]
+                )
+            )
+
+            # ------------------------------------------------
+            # RETURN RESULT
+            # ------------------------------------------------
+
+            return {
+
+                "baseline_file":
+                    baseline_name,
+
+                "followup_file":
+                    followup_name,
+
+                "baseline_volume_ml":
+                    baseline_volume,
+
+                "followup_volume_ml":
+                    followup_volume,
+
+                "percentage_change":
+                    progression_result[
+                        "percentage_change"
+                    ],
+
+                "progression_status":
+                    progression_result[
+                        "status"
+                    ],
+
+                "clinical_message":
+                    decision_support[
+                        "clinical_message"
+                    ],
+
+                "disclaimer":
+                    decision_support[
+                        "disclaimer"
+                    ]
+            }
+
+        finally:
+
+            # ------------------------------------------------
+            # DELETE TEMPORARY FILES
+            # ------------------------------------------------
+
+            import os
+
+            if os.path.exists(
+                baseline_temp.name
+            ):
+                os.remove(
+                    baseline_temp.name
+                )
+
+            if os.path.exists(
+                followup_temp.name
+            ):
+                os.remove(
+                    followup_temp.name
+                )
+
+    except HTTPException:
+
+        raise
+
+    except ValueError as e:
+
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
+
+    except Exception as e:
+
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Automatic MRI progression "
+                f"analysis failed: {str(e)}"
+            )
         )

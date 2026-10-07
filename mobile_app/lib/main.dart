@@ -4,14 +4,14 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'tflite_service.dart';
-
 import 'package:image/image.dart' as img;
 
+import 'tflite_service.dart';
+
 final tfliteService = TFLiteService();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
   await tfliteService.loadModel();
 
   runApp(const NeuroScanAI());
@@ -1491,7 +1491,7 @@ class _FeatureCard extends StatelessWidget {
   }
 }
 
-// ============================================================
+/// ============================================================
 // PROGRESSION SCREEN
 // ============================================================
 
@@ -1504,18 +1504,17 @@ class ProgressionScreen extends StatefulWidget {
 
 class _ProgressionScreenState extends State<ProgressionScreen> {
   // ----------------------------------------------------------
-  // FASTAPI PROGRESSION URL
+  // FASTAPI MRI PROGRESSION URL
   // ----------------------------------------------------------
 
-  static const String apiUrl = 'http://172.20.10.5:8000/progression';
+  static const String apiUrl = 'http://172.20.10.5:8000/progression/mri';
 
   // ----------------------------------------------------------
-  // CONTROLLERS
+  // SELECTED MRI FILES
   // ----------------------------------------------------------
 
-  final TextEditingController baselineController = TextEditingController();
-
-  final TextEditingController followupController = TextEditingController();
+  String? baselineMRIPath;
+  String? followupMRIPath;
 
   // ----------------------------------------------------------
   // STATE
@@ -1526,53 +1525,57 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
   Map<String, dynamic>? result;
 
   // ==========================================================
-  // ANALYZE PROGRESSION
+  // PICK BASELINE MRI
+  // ==========================================================
+
+  Future<void> pickBaselineMRI() async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.any,
+      allowMultiple: false,
+    );
+
+    if (result == null || result.files.single.path == null) {
+      return;
+    }
+
+    setState(() {
+      baselineMRIPath = result.files.single.path!;
+    });
+  }
+
+  // ==========================================================
+  // PICK FOLLOW-UP MRI
+  // ==========================================================
+
+  Future<void> pickFollowupMRI() async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.any,
+      allowMultiple: false,
+    );
+
+    if (result == null || result.files.single.path == null) {
+      return;
+    }
+
+    setState(() {
+      followupMRIPath = result.files.single.path!;
+    });
+  }
+
+  // ==========================================================
+  // ANALYZE MRI PROGRESSION
   // ==========================================================
 
   Future<void> analyzeProgression() async {
-    final baselineText = baselineController.text.trim();
-
-    final followupText = followupController.text.trim();
-
     // --------------------------------------------------------
-    // VALIDATE INPUT
+    // VALIDATE FILES
     // --------------------------------------------------------
 
-    if (baselineText.isEmpty || followupText.isEmpty) {
+    if (baselineMRIPath == null || followupMRIPath == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter both baseline and follow-up values.'),
+          content: Text('Please select both baseline and follow-up MRI files.'),
         ),
-      );
-
-      return;
-    }
-
-    final baseline = double.tryParse(baselineText);
-
-    final followup = double.tryParse(followupText);
-
-    if (baseline == null || followup == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter valid numeric values.')),
-      );
-
-      return;
-    }
-
-    if (baseline <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Baseline value must be greater than zero.'),
-        ),
-      );
-
-      return;
-    }
-
-    if (followup < 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Follow-up value cannot be negative.')),
       );
 
       return;
@@ -1589,16 +1592,38 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
 
     try {
       // ------------------------------------------------------
+      // CREATE MULTIPART REQUEST
+      // ------------------------------------------------------
+
+      final request = http.MultipartRequest('POST', Uri.parse(apiUrl));
+
+      // ------------------------------------------------------
+      // ADD BASELINE MRI
+      // ------------------------------------------------------
+
+      request.files.add(
+        await http.MultipartFile.fromPath('baseline_file', baselineMRIPath!),
+      );
+
+      // ------------------------------------------------------
+      // ADD FOLLOW-UP MRI
+      // ------------------------------------------------------
+
+      request.files.add(
+        await http.MultipartFile.fromPath('followup_file', followupMRIPath!),
+      );
+
+      // ------------------------------------------------------
       // SEND REQUEST
       // ------------------------------------------------------
 
-      final response = await http.post(
-        Uri.parse(apiUrl),
+      final streamedResponse = await request.send();
 
-        headers: {'Content-Type': 'application/json'},
+      final response = await http.Response.fromStream(streamedResponse);
 
-        body: jsonEncode({'baseline': baseline, 'followup': followup}),
-      );
+      print('MRI PROGRESSION API STATUS: ${response.statusCode}');
+
+      print('MRI PROGRESSION API RESPONSE: ${response.body}');
 
       // ------------------------------------------------------
       // SUCCESS
@@ -1606,6 +1631,8 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+
+        if (!mounted) return;
 
         setState(() {
           result = Map<String, dynamic>.from(data);
@@ -1615,7 +1642,7 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
       // API ERROR
       // ------------------------------------------------------
       else {
-        String errorMessage = 'Progression analysis failed.';
+        String errorMessage = 'MRI progression analysis failed.';
 
         try {
           final errorData = jsonDecode(response.body);
@@ -1633,10 +1660,11 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: const Color(0xFFDC2626),
-
           content: Text('Analysis failed: $e'),
         ),
       );
+
+      print('MRI progression error: $e');
     } finally {
       if (mounted) {
         setState(() {
@@ -1644,19 +1672,6 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
         });
       }
     }
-  }
-
-  // ==========================================================
-  // DISPOSE
-  // ==========================================================
-
-  @override
-  void dispose() {
-    baselineController.dispose();
-
-    followupController.dispose();
-
-    super.dispose();
   }
 
   // ==========================================================
@@ -1673,17 +1688,13 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
       // ======================================================
       appBar: AppBar(
         backgroundColor: Colors.white,
-
         surfaceTintColor: Colors.white,
-
         elevation: 0,
 
         title: const Text(
           'Progression Analysis',
-
           style: TextStyle(
             fontWeight: FontWeight.bold,
-
             color: Color(0xFF0F172A),
           ),
         ),
@@ -1704,9 +1715,9 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
                 // ==================================================
                 // HEADER
                 // ==================================================
+
                 Container(
                   width: double.infinity,
-
                   padding: const EdgeInsets.all(30),
 
                   decoration: BoxDecoration(
@@ -1721,9 +1732,7 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
                     children: [
                       Icon(
                         Icons.analytics_rounded,
-
                         color: Colors.white,
-
                         size: 55,
                       ),
 
@@ -1731,14 +1740,11 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
 
                       Text(
                         'MRI Progression Analysis',
-
                         textAlign: TextAlign.center,
 
                         style: TextStyle(
                           color: Colors.white,
-
                           fontSize: 27,
-
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -1746,16 +1752,13 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
                       SizedBox(height: 10),
 
                       Text(
-                        'Compare baseline and follow-up measurements '
-                        'to assess disease progression.',
-
+                        'Compare baseline and follow-up MRI scans '
+                        'to assess tumor progression.',
                         textAlign: TextAlign.center,
 
                         style: TextStyle(
                           color: Colors.white70,
-
                           fontSize: 14,
-
                           height: 1.5,
                         ),
                       ),
@@ -1766,11 +1769,10 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
                 const SizedBox(height: 24),
 
                 // ==================================================
-                // INPUT CARD
+                // MRI INPUT CARD
                 // ==================================================
                 Container(
                   width: double.infinity,
-
                   padding: const EdgeInsets.all(24),
 
                   decoration: BoxDecoration(
@@ -1786,75 +1788,110 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
 
                     children: [
                       const Text(
-                        'Measurement Details',
+                        'MRI Scan Selection',
 
                         style: TextStyle(
                           fontSize: 19,
-
                           fontWeight: FontWeight.bold,
-
                           color: Color(0xFF0F172A),
                         ),
                       ),
 
                       const SizedBox(height: 20),
 
-                      // ------------------------------------------------
-                      // BASELINE
-                      // ------------------------------------------------
-                      TextField(
-                        controller: baselineController,
-
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-
-                        decoration: InputDecoration(
-                          labelText: 'Baseline Measurement',
-
-                          hintText: 'e.g. 1000',
-
-                          prefixIcon: const Icon(Icons.history_rounded),
-
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      // ------------------------------------------------
-                      // FOLLOW-UP
-                      // ------------------------------------------------
-                      TextField(
-                        controller: followupController,
-
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-
-                        decoration: InputDecoration(
-                          labelText: 'Follow-up Measurement',
-
-                          hintText: 'e.g. 1300',
-
-                          prefixIcon: const Icon(Icons.update_rounded),
-
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 24),
-
-                      // ------------------------------------------------
-                      // ANALYZE BUTTON
-                      // ------------------------------------------------
+                      // ==================================================
+                      // BASELINE MRI
+                      // ==================================================
                       SizedBox(
                         width: double.infinity,
 
+                        child: OutlinedButton.icon(
+                          onPressed: isAnalyzing ? null : pickBaselineMRI,
+
+                          icon: const Icon(Icons.upload_file_rounded),
+
+                          label: Text(
+                            baselineMRIPath == null
+                                ? 'Select Baseline MRI'
+                                : 'Baseline MRI Selected',
+                          ),
+
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 10),
+
+                      // Baseline filename
+                      if (baselineMRIPath != null)
+                        Text(
+                          baselineMRIPath!.split(RegExp(r'[/\\]')).last,
+
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                          ),
+
+                          overflow: TextOverflow.ellipsis,
+                        ),
+
+                      const SizedBox(height: 18),
+
+                      // ==================================================
+                      // FOLLOW-UP MRI
+                      // ==================================================
+                      SizedBox(
+                        width: double.infinity,
+
+                        child: OutlinedButton.icon(
+                          onPressed: isAnalyzing ? null : pickFollowupMRI,
+
+                          icon: const Icon(Icons.upload_file_rounded),
+
+                          label: Text(
+                            followupMRIPath == null
+                                ? 'Select Follow-up MRI'
+                                : 'Follow-up MRI Selected',
+                          ),
+
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 10),
+
+                      // Follow-up filename
+                      if (followupMRIPath != null)
+                        Text(
+                          followupMRIPath!.split(RegExp(r'[/\\]')).last,
+
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                          ),
+
+                          overflow: TextOverflow.ellipsis,
+                        ),
+
+                      const SizedBox(height: 24),
+
+                      // ==================================================
+                      // ANALYZE BUTTON
+                      // ==================================================
+                      SizedBox(
+                        width: double.infinity,
                         height: 54,
 
                         child: ElevatedButton.icon(
@@ -1868,7 +1905,6 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
 
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-
                                       color: Colors.white,
                                     ),
                                   )
@@ -1876,12 +1912,11 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
 
                           label: Text(
                             isAnalyzing
-                                ? 'Analyzing...'
-                                : 'Analyze Progression',
+                                ? 'Analyzing MRI...'
+                                : 'Analyze MRI Progression',
 
                             style: const TextStyle(
                               fontSize: 15,
-
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -1915,7 +1950,6 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
                 // ==================================================
                 Container(
                   width: double.infinity,
-
                   padding: const EdgeInsets.all(18),
 
                   decoration: BoxDecoration(
@@ -1932,7 +1966,6 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
                     children: [
                       Icon(
                         Icons.info_outline_rounded,
-
                         color: Color(0xFFD97706),
                       ),
 
@@ -1947,9 +1980,7 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
 
                           style: TextStyle(
                             color: Color(0xFF92400E),
-
                             fontSize: 13,
-
                             height: 1.5,
                           ),
                         ),
@@ -1973,29 +2004,47 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
     final double percentageChange =
         (result!['percentage_change'] as num).toDouble();
 
-    final String status = result!['status'].toString();
+    final String status =
+        result!['progression_status']?.toString() ??
+        result!['status']?.toString() ??
+        'Unknown';
+
+    final double baseline =
+        (result!['baseline_volume_ml'] as num?)?.toDouble() ??
+        (result!['baseline'] as num?)?.toDouble() ??
+        0.0;
+
+    final double followup =
+        (result!['followup_volume_ml'] as num?)?.toDouble() ??
+        (result!['followup'] as num?)?.toDouble() ??
+        0.0;
+
+    final String clinicalMessage =
+        result!['clinical_message']?.toString() ??
+        'Clinical and radiological review is required.';
+
+    final String disclaimer =
+        result!['disclaimer']?.toString() ??
+        'This AI output is for decision-support '
+            'purposes only and must not be used as a '
+            'standalone diagnosis.';
 
     Color statusColor;
-
     IconData statusIcon;
 
     if (status == 'Progressive Disease') {
       statusColor = const Color(0xFFDC2626);
-
       statusIcon = Icons.trending_up_rounded;
     } else if (status == 'Positive Response') {
       statusColor = const Color(0xFF16A34A);
-
       statusIcon = Icons.trending_down_rounded;
     } else {
       statusColor = const Color(0xFFD97706);
-
       statusIcon = Icons.trending_flat_rounded;
     }
 
     return Container(
       width: double.infinity,
-
       padding: const EdgeInsets.all(26),
 
       decoration: BoxDecoration(
@@ -2013,36 +2062,26 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
 
             style: TextStyle(
               fontSize: 19,
-
               fontWeight: FontWeight.bold,
-
               color: Color(0xFF0F172A),
             ),
           ),
 
           const SizedBox(height: 22),
 
-          // ------------------------------------------------------
-          // CHANGE
-          // ------------------------------------------------------
           Text(
             '${percentageChange >= 0 ? '+' : ''}'
             '${percentageChange.toStringAsFixed(2)}%',
 
             style: TextStyle(
               fontSize: 38,
-
               fontWeight: FontWeight.bold,
-
               color: statusColor,
             ),
           ),
 
           const SizedBox(height: 16),
 
-          // ------------------------------------------------------
-          // STATUS
-          // ------------------------------------------------------
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
 
@@ -2065,7 +2104,6 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
 
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-
                     color: statusColor,
                   ),
                 ),
@@ -2075,16 +2113,12 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
 
           const SizedBox(height: 24),
 
-          // ------------------------------------------------------
-          // MEASUREMENTS
-          // ------------------------------------------------------
           Row(
             children: [
               Expanded(
                 child: _MeasurementBox(
                   title: 'Baseline',
-
-                  value: result!['baseline'].toString(),
+                  value: '${baseline.toStringAsFixed(2)} mL',
                 ),
               ),
 
@@ -2093,11 +2127,90 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
               Expanded(
                 child: _MeasurementBox(
                   title: 'Follow-up',
-
-                  value: result!['followup'].toString(),
+                  value: '${followup.toStringAsFixed(2)} mL',
                 ),
               ),
             ],
+          ),
+
+          const SizedBox(height: 20),
+
+          // ==================================================
+          // CLINICAL MESSAGE
+          // ==================================================
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FDF4),
+
+              borderRadius: BorderRadius.circular(16),
+
+              border: Border.all(color: const Color(0xFFBBF7D0)),
+            ),
+
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+
+              children: [
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.medical_information_outlined,
+                      color: Color(0xFF16A34A),
+                    ),
+
+                    SizedBox(width: 10),
+
+                    Text(
+                      'Clinical Decision Support',
+
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF166534),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 12),
+
+                Text(
+                  clinicalMessage,
+
+                  style: const TextStyle(color: Color(0xFF166534), height: 1.5),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // ==================================================
+          // DISCLAIMER
+          // ==================================================
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+
+              borderRadius: BorderRadius.circular(14),
+
+              border: Border.all(color: const Color(0xFFFDE68A)),
+            ),
+
+            child: Text(
+              disclaimer,
+
+              style: const TextStyle(
+                color: Color(0xFF92400E),
+                fontSize: 12,
+                height: 1.5,
+              ),
+            ),
           ),
         ],
       ),
@@ -2111,7 +2224,6 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
 
 class _MeasurementBox extends StatelessWidget {
   final String title;
-
   final String value;
 
   const _MeasurementBox({required this.title, required this.value});
@@ -2144,9 +2256,7 @@ class _MeasurementBox extends StatelessWidget {
 
             style: const TextStyle(
               fontSize: 20,
-
               fontWeight: FontWeight.bold,
-
               color: Color(0xFF0F172A),
             ),
           ),
@@ -2155,6 +2265,10 @@ class _MeasurementBox extends StatelessWidget {
     );
   }
 }
+
+// ==========================================================
+// RESULT CARD
+// ==========================================================
 
 // ============================================================
 // DECISION SUPPORT SCREEN
