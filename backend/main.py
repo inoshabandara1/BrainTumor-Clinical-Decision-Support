@@ -1,13 +1,21 @@
+
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 import sys
-from pathlib import Path
 import io
+import os
+import gzip
+import tempfile
+import math
+
+from pathlib import Path
 
 import numpy as np
 import tensorflow as tf
+import nibabel as nib
+
 from PIL import Image
 
 
@@ -97,13 +105,37 @@ IMAGE_SIZE = (224, 224)
 # ============================================================
 
 app = FastAPI(
-    title="Brain Tumor Clinical Decision Support API",
-    description=(
-        "AI-powered API for brain tumor MRI classification "
-        "and progression analysis."
-    ),
-    version="1.0.0"
+    title="🧠 Brain Tumor Clinical Decision Support API",
+    description="""
+## AI-Powered Brain MRI Analysis & Clinical Decision Support
+
+AI-assisted brain MRI classification and progression analysis system.
+
+### Core Capabilities
+
+- MRI Classification
+- Tumor Segmentation
+- Tumor Progression Analysis
+- Tumor Volume Estimation
+- Clinical Decision Support
+
+### Supported Tumor Classes
+
+`Glioma` • `Meningioma` • `Pituitary` • `No Tumor`
+
+### AI Models
+
+- EfficientNetB0 V4 — MRI classification
+- U-Net — Tumor segmentation and volume estimation
+
+> ⚠️ Clinical Disclaimer: This system is intended for research
+> and clinical decision-support purposes only. It must not be used
+> as a standalone diagnostic system.
+""",
+    redoc_url="/redoc",
+    openapi_url="/openapi.json",
 )
+
 
 # ============================================================
 # CORS CONFIGURATION
@@ -145,7 +177,22 @@ def root():
 # AI PREDICTION ENDPOINT
 # ============================================================
 
-@app.post("/predict")
+@app.post(
+    "/predict",
+    tags=["🧠 MRI Classification"],
+    summary="Classify Brain MRI",
+    description="""
+Upload a brain MRI image and classify it into one of four classes:
+
+- Glioma
+- Meningioma
+- Pituitary
+- No Tumor
+
+The endpoint also returns prediction confidence, class probabilities,
+clinical decision-support information, and a safety disclaimer.
+"""
+)
 async def predict(
     file: UploadFile = File(...)
 ):
@@ -161,29 +208,27 @@ async def predict(
             detail="Brain tumor model is not loaded."
         )
 
+    # --------------------------------------------------------
+    # CHECK IMAGE FILE EXTENSION
+    # --------------------------------------------------------
 
-        # --------------------------------------------------------
-        # CHECK IMAGE FILE
-        # --------------------------------------------------------
+    allowed_extensions = {
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".bmp"
+    }
 
-        allowed_extensions = {
-            ".jpg",
-            ".jpeg",
-            ".png",
-            ".bmp"
-        }
+    file_extension = Path(
+        file.filename or ""
+    ).suffix.lower()
 
-        file_extension = Path(
-            file.filename or ""
-        ).suffix.lower()
+    if file_extension not in allowed_extensions:
 
-        if file_extension not in allowed_extensions:
-
-            raise HTTPException(
-                status_code=400,
-                detail="Please upload a valid MRI image file."
-            )
-
+        raise HTTPException(
+            status_code=400,
+            detail="Please upload a valid MRI image file."
+        )
 
     try:
 
@@ -193,15 +238,35 @@ async def predict(
 
         image_bytes = await file.read()
 
+        if not image_bytes:
+
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded image file is empty."
+            )
 
         # ----------------------------------------------------
-        # OPEN IMAGE
+        # VALIDATE IMAGE
         # ----------------------------------------------------
 
-        image = Image.open(
-            io.BytesIO(image_bytes)
-        )
+        try:
 
+            image = Image.open(
+                io.BytesIO(image_bytes)
+            )
+
+            image.verify()
+
+            image = Image.open(
+                io.BytesIO(image_bytes)
+            )
+
+        except Exception:
+
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded file is not a valid image."
+            )
 
         # ----------------------------------------------------
         # CONVERT IMAGE TO RGB
@@ -209,15 +274,13 @@ async def predict(
 
         image = image.convert("RGB")
 
-
         # ----------------------------------------------------
-        # RESIZE TO MODEL INPUT SIZE
+        # RESIZE IMAGE
         # ----------------------------------------------------
 
         image = image.resize(
             IMAGE_SIZE
         )
-
 
         # ----------------------------------------------------
         # CONVERT IMAGE TO NUMPY ARRAY
@@ -228,7 +291,6 @@ async def predict(
             dtype=np.float32
         )
 
-
         # ----------------------------------------------------
         # ADD BATCH DIMENSION
         # ----------------------------------------------------
@@ -238,7 +300,6 @@ async def predict(
             axis=0
         )
 
-
         # ----------------------------------------------------
         # MODEL PREDICTION
         # ----------------------------------------------------
@@ -247,7 +308,6 @@ async def predict(
             image_array,
             verbose=0
         )[0]
-
 
         # ----------------------------------------------------
         # FIND PREDICTED CLASS
@@ -261,7 +321,6 @@ async def predict(
             predicted_index
         ]
 
-
         # ----------------------------------------------------
         # CALCULATE CONFIDENCE
         # ----------------------------------------------------
@@ -271,9 +330,8 @@ async def predict(
             * 100
         )
 
-
         # ----------------------------------------------------
-        # CALCULATE ALL CLASS PROBABILITIES
+        # CALCULATE CLASS PROBABILITIES
         # ----------------------------------------------------
 
         probabilities = {
@@ -289,7 +347,6 @@ async def predict(
             )
         }
 
-
         # ----------------------------------------------------
         # GENERATE DECISION SUPPORT
         # ----------------------------------------------------
@@ -299,43 +356,35 @@ async def predict(
             confidence=confidence
         )
 
-
         # ----------------------------------------------------
         # RETURN COMPLETE RESPONSE
         # ----------------------------------------------------
 
         return {
 
-            "filename":
-                file.filename,
+            "filename": file.filename,
 
-            "predicted_class":
-                predicted_class,
+            "predicted_class": predicted_class,
 
-            "confidence":
-                round(
-                    confidence,
-                    2
-                ),
+            "confidence": round(
+                confidence,
+                2
+            ),
 
-            "probabilities":
-                probabilities,
+            "probabilities": probabilities,
 
-            "clinical_message":
-                decision_support[
-                    "clinical_message"
-                ],
+            "clinical_message": decision_support[
+                "clinical_message"
+            ],
 
-            "disclaimer":
-                decision_support[
-                    "disclaimer"
-                ]
+            "disclaimer": decision_support[
+                "disclaimer"
+            ]
         }
 
+    except HTTPException:
 
-    # --------------------------------------------------------
-    # ERROR HANDLING
-    # --------------------------------------------------------
+        raise
 
     except Exception as e:
 
@@ -349,28 +398,86 @@ async def predict(
 # PROGRESSION ANALYSIS ENDPOINT
 # ============================================================
 
-@app.post("/progression")
+@app.post(
+    "/progression",
+    tags=["📊 Progression Analysis"],
+    summary="Analyze Tumor Progression",
+    description="""
+Analyze tumor progression using baseline and follow-up tumor volumes.
+
+The endpoint calculates the percentage change and assigns a progression
+category such as Stable Disease, Progressive Disease, or Positive Response.
+"""
+)
 def progression(
     request: ProgressionRequest
 ):
 
     try:
 
+        # ----------------------------------------------------
+        # VALIDATE FINITE NUMERIC VALUES
+        # Reject NaN, Infinity and -Infinity
+        # ----------------------------------------------------
+
+        if not math.isfinite(request.baseline):
+
+            raise HTTPException(
+                status_code=400,
+                detail="Baseline value must be a finite number."
+            )
+
+        if not math.isfinite(request.followup):
+
+            raise HTTPException(
+                status_code=400,
+                detail="Follow-up value must be a finite number."
+            )
+
+        # ----------------------------------------------------
+        # ANALYZE PROGRESSION
+        # ----------------------------------------------------
+
         result = analyze_progression(
             baseline=request.baseline,
             followup=request.followup
         )
+
+        # ----------------------------------------------------
+        # GENERATE DECISION SUPPORT
+        # ----------------------------------------------------
 
         decision_support = generate_progression_decision_support(
             progression_status=result["status"],
             percentage_change=result["percentage_change"]
         )
 
-        result["clinical_message"] = decision_support["clinical_message"]
-        result["disclaimer"] = decision_support["disclaimer"]
+        # ----------------------------------------------------
+        # ADD CLINICAL MESSAGE
+        # ----------------------------------------------------
+
+        result["clinical_message"] = decision_support[
+            "clinical_message"
+        ]
+
+        # ----------------------------------------------------
+        # ADD DISCLAIMER
+        # ----------------------------------------------------
+
+        result["disclaimer"] = decision_support[
+            "disclaimer"
+        ]
+
+        # ----------------------------------------------------
+        # RETURN COMPLETE RESULT
+        # ----------------------------------------------------
 
         return result
 
+    except HTTPException:
+
+        # Preserve intentional HTTP errors
+        raise
 
     except ValueError as e:
 
@@ -379,32 +486,189 @@ def progression(
             detail=str(e)
         )
 
-
     except Exception as e:
 
         raise HTTPException(
             status_code=500,
-            detail=f"Progression analysis failed: {str(e)}")
-        # ============================================================
+            detail=f"Progression analysis failed: {str(e)}"
+        )
+
+# ============================================================
+# HELPER FUNCTION - VALIDATE MRI FILE
+# ============================================================
+
+def validate_mri_file(
+    file_content: bytes,
+    filename: str,
+    file_label: str
+):
+
+    # --------------------------------------------------------
+    # CHECK EMPTY FILE
+    # --------------------------------------------------------
+
+    if not file_content:
+
+        raise HTTPException(
+            status_code=400,
+            detail=f"{file_label} MRI file is empty."
+        )
+
+    filename_lower = filename.lower()
+
+    # --------------------------------------------------------
+    # CHECK GZIP SIGNATURE AND INTEGRITY
+    # --------------------------------------------------------
+
+    if filename_lower.endswith(".nii.gz"):
+
+        if not file_content.startswith(b"\x1f\x8b"):
+
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"{file_label} file is not a valid "
+                    "gzip-compressed NIfTI file."
+                )
+            )
+
+        try:
+
+            gzip.decompress(file_content)
+
+        except (
+            gzip.BadGzipFile,
+            EOFError,
+            OSError
+        ):
+
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"{file_label} MRI file contains "
+                    "corrupted gzip data."
+                )
+            )
+
+    # --------------------------------------------------------
+    # CREATE TEMPORARY FILE FOR NIFTI VALIDATION
+    # --------------------------------------------------------
+
+    suffix = (
+        ".nii.gz"
+        if filename_lower.endswith(".nii.gz")
+        else ".nii"
+    )
+
+    temp_path = None
+
+    try:
+
+        with tempfile.NamedTemporaryFile(
+            delete=False,
+            suffix=suffix
+        ) as temp_file:
+
+            temp_file.write(file_content)
+
+            temp_path = temp_file.name
+
+        # ----------------------------------------------------
+        # LOAD ACTUAL NIFTI IMAGE
+        # ----------------------------------------------------
+
+        try:
+
+            nii_image = nib.load(
+                temp_path
+            )
+
+            # Check that the image is 3D
+            if len(nii_image.shape) != 3:
+
+                raise ValueError(
+                    "MRI image must be a 3D volume."
+                )
+
+            # Check dimensions
+            if any(
+                dimension <= 0
+                for dimension in nii_image.shape
+            ):
+
+                raise ValueError(
+                    "MRI image has invalid dimensions."
+                )
+
+            # Check affine matrix
+            if not np.all(
+                np.isfinite(nii_image.affine)
+            ):
+
+                raise ValueError(
+                    "MRI image has an invalid affine matrix."
+                )
+
+        except Exception as e:
+
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"{file_label} file is not a valid "
+                    f"NIfTI MRI file: {str(e)}"
+                )
+            )
+
+    finally:
+
+        # ----------------------------------------------------
+        # DELETE VALIDATION TEMPORARY FILE
+        # ----------------------------------------------------
+
+        if (
+            temp_path is not None
+            and os.path.exists(temp_path)
+        ):
+
+            os.remove(temp_path)
+
+
+# ============================================================
 # AUTOMATIC MRI PROGRESSION ENDPOINT
 # ============================================================
 
-@app.post("/progression/mri")
+@app.post(
+    "/progression/mri",
+    tags=["📊 Progression Analysis"],
+    summary="Analyze Progression from MRI Files",
+    description="""
+Upload baseline and follow-up MRI NIfTI files (.nii or .nii.gz).
+
+The system uses the U-Net segmentation model to:
+
+1. Segment the tumor region
+2. Estimate tumor volume
+3. Compare baseline and follow-up volumes
+4. Calculate percentage change
+5. Determine progression status
+6. Generate clinical decision-support information
+
+This endpoint is intended for research and decision-support purposes.
+"""
+)
 async def progression_from_mri(
     baseline_file: UploadFile = File(...),
     followup_file: UploadFile = File(...)
 ):
 
+    baseline_temp = None
+    followup_temp = None
+
     try:
 
         # ----------------------------------------------------
-        # CHECK FILE TYPES
+        # CHECK FILE EXTENSIONS
         # ----------------------------------------------------
-
-        allowed_extensions = {
-            ".nii",
-            ".gz"
-        }
 
         baseline_name = (
             baseline_file.filename or ""
@@ -415,8 +679,8 @@ async def progression_from_mri(
         )
 
         if not (
-            baseline_name.endswith(".nii.gz")
-            or baseline_name.endswith(".nii")
+            baseline_name.lower().endswith(".nii.gz")
+            or baseline_name.lower().endswith(".nii")
         ):
 
             raise HTTPException(
@@ -428,8 +692,8 @@ async def progression_from_mri(
             )
 
         if not (
-            followup_name.endswith(".nii.gz")
-            or followup_name.endswith(".nii")
+            followup_name.lower().endswith(".nii.gz")
+            or followup_name.lower().endswith(".nii")
         ):
 
             raise HTTPException(
@@ -441,22 +705,52 @@ async def progression_from_mri(
             )
 
         # ----------------------------------------------------
-        # CREATE TEMPORARY FILES
+        # READ UPLOADED FILES
         # ----------------------------------------------------
 
-        import tempfile
+        baseline_content = await baseline_file.read()
+
+        followup_content = await followup_file.read()
+
+        # ----------------------------------------------------
+        # VALIDATE BASELINE MRI
+        # ----------------------------------------------------
+
+        validate_mri_file(
+            file_content=baseline_content,
+            filename=baseline_name,
+            file_label="Baseline"
+        )
+
+        # ----------------------------------------------------
+        # VALIDATE FOLLOW-UP MRI
+        # ----------------------------------------------------
+
+        validate_mri_file(
+            file_content=followup_content,
+            filename=followup_name,
+            file_label="Follow-up"
+        )
+
+        # ----------------------------------------------------
+        # DETERMINE FILE EXTENSIONS
+        # ----------------------------------------------------
 
         baseline_suffix = (
             ".nii.gz"
-            if baseline_name.endswith(".nii.gz")
+            if baseline_name.lower().endswith(".nii.gz")
             else ".nii"
         )
 
         followup_suffix = (
             ".nii.gz"
-            if followup_name.endswith(".nii.gz")
+            if followup_name.lower().endswith(".nii.gz")
             else ".nii"
         )
+
+        # ----------------------------------------------------
+        # CREATE TEMPORARY FILES
+        # ----------------------------------------------------
 
         baseline_temp = tempfile.NamedTemporaryFile(
             delete=False,
@@ -468,149 +762,100 @@ async def progression_from_mri(
             suffix=followup_suffix
         )
 
-        try:
+        # ----------------------------------------------------
+        # SAVE UPLOADED MRI FILES
+        # ----------------------------------------------------
 
-            # ------------------------------------------------
-            # SAVE UPLOADED MRI FILES
-            # ------------------------------------------------
+        baseline_temp.write(
+            baseline_content
+        )
 
-            baseline_content = (
-                await baseline_file.read()
-            )
+        followup_temp.write(
+            followup_content
+        )
 
-            followup_content = (
-                await followup_file.read()
-            )
+        baseline_temp.close()
 
-            baseline_temp.write(
-                baseline_content
-            )
+        followup_temp.close()
 
-            followup_temp.write(
-                followup_content
-            )
+        # ----------------------------------------------------
+        # PREDICT BASELINE TUMOR VOLUME
+        # ----------------------------------------------------
 
-            baseline_temp.close()
-            followup_temp.close()
+        baseline_result = predict_tumor_volume(
+            baseline_temp.name
+        )
 
-            # ------------------------------------------------
-            # PREDICT BASELINE VOLUME
-            # ------------------------------------------------
+        # ----------------------------------------------------
+        # PREDICT FOLLOW-UP TUMOR VOLUME
+        # ----------------------------------------------------
 
-            baseline_result = (
-                predict_tumor_volume(
-                    baseline_temp.name
-                )
-            )
+        followup_result = predict_tumor_volume(
+            followup_temp.name
+        )
 
-            # ------------------------------------------------
-            # PREDICT FOLLOW-UP VOLUME
-            # ------------------------------------------------
+        # ----------------------------------------------------
+        # EXTRACT TUMOR VOLUMES
+        # ----------------------------------------------------
 
-            followup_result = (
-                predict_tumor_volume(
-                    followup_temp.name
-                )
-            )
+        baseline_volume = baseline_result[
+            "tumor_volume_ml"
+        ]
 
-            baseline_volume = (
-                baseline_result[
-                    "tumor_volume_ml"
-                ]
-            )
+        followup_volume = followup_result[
+            "tumor_volume_ml"
+        ]
 
-            followup_volume = (
-                followup_result[
-                    "tumor_volume_ml"
-                ]
-            )
+        # ----------------------------------------------------
+        # PROGRESSION ANALYSIS
+        # ----------------------------------------------------
 
-            # ------------------------------------------------
-            # PROGRESSION ANALYSIS
-            # ------------------------------------------------
+        progression_result = analyze_progression(
+            baseline=baseline_volume,
+            followup=followup_volume
+        )
 
-            progression_result = (
-                analyze_progression(
-                    baseline=baseline_volume,
-                    followup=followup_volume
-                )
-            )
+        # ----------------------------------------------------
+        # GENERATE DECISION SUPPORT
+        # ----------------------------------------------------
 
-            # ------------------------------------------------
-            # DECISION SUPPORT
-            # ------------------------------------------------
+        decision_support = generate_progression_decision_support(
+            progression_status=progression_result["status"],
+            percentage_change=progression_result[
+                "percentage_change"
+            ]
+        )
 
-            decision_support = (
-                generate_progression_decision_support(
-                    progression_status=
-                        progression_result["status"],
-                    percentage_change=
-                        progression_result[
-                            "percentage_change"
-                        ]
-                )
-            )
+        # ----------------------------------------------------
+        # RETURN COMPLETE RESULT
+        # ----------------------------------------------------
 
-            # ------------------------------------------------
-            # RETURN RESULT
-            # ------------------------------------------------
+        return {
 
-            return {
+            "baseline_file": baseline_name,
 
-                "baseline_file":
-                    baseline_name,
+            "followup_file": followup_name,
 
-                "followup_file":
-                    followup_name,
+            "baseline_volume_ml": baseline_volume,
 
-                "baseline_volume_ml":
-                    baseline_volume,
+            "followup_volume_ml": followup_volume,
 
-                "followup_volume_ml":
-                    followup_volume,
+            "percentage_change": progression_result[
+                "percentage_change"
+            ],
 
-                "percentage_change":
-                    progression_result[
-                        "percentage_change"
-                    ],
+            "progression_status": progression_result[
+                "status"
+            ],
 
-                "progression_status":
-                    progression_result[
-                        "status"
-                    ],
+            "clinical_message": decision_support[
+                "clinical_message"
+            ],
 
-                "clinical_message":
-                    decision_support[
-                        "clinical_message"
-                    ],
-
-                "disclaimer":
-                    decision_support[
-                        "disclaimer"
-                    ]
-            }
-
-        finally:
-
-            # ------------------------------------------------
-            # DELETE TEMPORARY FILES
-            # ------------------------------------------------
-
-            import os
-
-            if os.path.exists(
-                baseline_temp.name
-            ):
-                os.remove(
-                    baseline_temp.name
-                )
-
-            if os.path.exists(
-                followup_temp.name
-            ):
-                os.remove(
-                    followup_temp.name
-                )
+            "disclaimer": decision_support[
+                "disclaimer"
+            ]
+        }
 
     except HTTPException:
 
@@ -632,3 +877,45 @@ async def progression_from_mri(
                 f"analysis failed: {str(e)}"
             )
         )
+
+    finally:
+
+        # ----------------------------------------------------
+        # CLOSE TEMPORARY FILES
+        # ----------------------------------------------------
+
+        if (
+            baseline_temp is not None
+            and not baseline_temp.closed
+        ):
+
+            baseline_temp.close()
+
+        if (
+            followup_temp is not None
+            and not followup_temp.closed
+        ):
+
+            followup_temp.close()
+
+        # ----------------------------------------------------
+        # DELETE TEMPORARY FILES
+        # ----------------------------------------------------
+
+        if (
+            baseline_temp is not None
+            and os.path.exists(baseline_temp.name)
+        ):
+
+            os.remove(
+                baseline_temp.name
+            )
+
+        if (
+            followup_temp is not None
+            and os.path.exists(followup_temp.name)
+        ):
+
+            os.remove(
+                followup_temp.name
+            )

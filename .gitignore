@@ -1,50 +1,128 @@
-# ==============================
-# Python
-# ==============================
+
+# ==========================================
+# BRAIN TUMOR PROJECT - GITIGNORE
+# ==========================================
+
+
+# ==========================================
+# 1. PYTHON ENVIRONMENTS
+# ==========================================
 
 .venv/
+.venv-torch/
 venv/
+env/
 __pycache__/
 *.py[cod]
 *.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# Python environment files
+
+# ==========================================
+# 2. ENVIRONMENT AND SECRET FILES
+# ==========================================
+
 .env
+.env.*
+!.env.example
+*.pem
+*.key
 
-# ==============================
-# Dataset
-# ==============================
+
+# ==========================================
+# 3. DATASETS
+# ==========================================
 
 dataset/
+segmentation-dataset/
+brisc-dataset/
+ai-model/brisc/
+ai-model/brisc_splits/
+ai-model/brisc_splits_clean/
 
-# ==============================
-# TensorFlow / ML temporary files
-# ==============================
+
+# ==========================================
+# 4. TRAINED MODEL FILES
+# ==========================================
 
 *.h5
 *.hdf5
 *.ckpt
+*.keras
+*.tflite
+*.pth
+*.pt
 *.pb
 
-# ==============================
-# Generated ML outputs
-# ==============================
+
+# ==========================================
+# 5. MRI AND MEDICAL IMAGE FILES
+# ==========================================
+
+*.nii
+*.nii.gz
+*.dcm
+*.dicom
+
+
+# ==========================================
+# 6. GENERATED AI / ML RESULTS
+# ==========================================
 
 ai-model/gradcam_v4_results/
-ai-model/*.png
+ai-model/gradcam_results/
+ai-model/misclassified/
+ai-model/misclassified_v3/
 
-# Keep important evaluation images if needed later
-# We can adjust this later.
+ai-model/brisc_unet_results/
+ai-model/brisc_unet_clean_results/
 
-# ==============================
-# FastAPI
-# ==============================
+ai-model/progression/visual_comparison/
+ai-model/progression/fp_fn_analysis/
+ai-model/progression/independent_test_results/
+
+ai-model/progression/*.csv
+ai-model/progression/*.png
+
+ai-model/*_result.jpg
+ai-model/*_mask.jpg
+ai-model/*_overlay.jpg
+
+
+# ==========================================
+# 7. TEMPORARY TEST FILES
+# ==========================================
+
+/corrupted_test.*
+/empty_test.*
+/invalid_test.*
+/invalid_*.nii
+/valid_test.nii
+/test_brain.png
+/test_document.pdf
+
+# Generated preview images
+/brisc_mask_preview.png
+/brisc_small_tumor_preview.png
+/tumor_volume_analysis.csv
+
+
+# ==========================================
+# 8. PYTHON OUTPUT FILES
+# ==========================================
 
 *.log
+*.tmp
+*.bak
 
-# ==============================
-# Flutter
-# ==============================
+.ipynb_checkpoints/
+
+
+# ==========================================
+# 9. FLUTTER GENERATED FILES
+# ==========================================
 
 mobile_app/.dart_tool/
 mobile_app/build/
@@ -52,59 +130,68 @@ mobile_app/.flutter-plugins
 mobile_app/.flutter-plugins-dependencies
 mobile_app/.packages
 mobile_app/.pub-cache/
+mobile_app/coverage/
 
-# Android generated files
+
+# ==========================================
+# 10. ANDROID GENERATED FILES
+# ==========================================
+
 mobile_app/android/.gradle/
 mobile_app/android/app/build/
+mobile_app/android/build/
 mobile_app/android/local.properties
 
-# ==============================
-# VS Code
-# ==============================
 
-.vscode/
+# ==========================================
+# 11. IOS GENERATED FILES
+# ==========================================
 
-# ==============================
-# OS files
-# ==============================
+mobile_app/ios/Flutter/Generated.xcconfig
+mobile_app/ios/Flutter/flutter_export_environment.sh
+mobile_app/ios/Pods/
+mobile_app/ios/.symlinks/
+
+
+# ==========================================
+# 12. WINDOWS / MACOS TEMPORARY FILES
+# ==========================================
 
 .DS_Store
 Thumbs.db
 desktop.ini
-
-# Trained ML models
-ai-model/*.keras
-
-# Generated / experimental MRI images
-ai-model/gradcam_results/
-ai-model/misclassified_v3/
-
-# Generated visualization outputs
-ai-model/*_result.jpg
-ai-model/*_mask.jpg
-ai-model/*_overlay.jpg
-
-# TFLite model files
-*.tflite
-
-# Android generated build directory
-mobile_app/android/build/
+*.swp
+*.swo
 
 
-# ==============================
-# Brain Tumor Project - Large / Local Data
-# ==============================
+# ==========================================
+# 13. VS CODE
+# ==========================================
 
-segmentation-dataset/
+.vscode/
 
-ai-model/progression/*.pth
-ai-model/progression/*.csv
-ai-model/progression/*.png
 
-ai-model/misclassified/
+# ==========================================
+# 14. COVERAGE AND TEST OUTPUTS
+# ==========================================
+
+coverage/
+htmlcov/
+.coverage
+test-results/
+
+
+# ==========================================
+# 15. LOCAL APPLICATION FILES
+# ==========================================
 
 mobile_app/models/
-mobile-app/
 
-0
-THRESHOLD
+
+# ==========================================
+# 16. OTHER GENERATED DATA
+# ==========================================
+
+ai-model/progression/independent_test_patients.txt
+ai-model/progression/eligible_test_patients.txt
+ai-model/progression/recovered_training_split.txt

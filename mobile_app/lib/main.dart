@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
@@ -12,7 +13,11 @@ final tfliteService = TFLiteService();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await tfliteService.loadModel();
+
+  // Load TFLite model on Android, but skip on Windows
+  if (defaultTargetPlatform != TargetPlatform.windows) {
+    await tfliteService.loadModel();
+  }
 
   runApp(const NeuroScanAI());
 }
@@ -65,7 +70,12 @@ class _HomeScreenState extends State<HomeScreen> {
   // FASTAPI URL
   // ----------------------------------------------------------
 
+  // Classification API
   static const String apiUrl = 'http://127.0.0.1:8000/predict';
+
+  // MRI Progression API
+  static const String progressionApiUrl =
+      'http://127.0.0.1:8000/progression/mri';
 
   // ----------------------------------------------------------
   // SELECTED IMAGE
@@ -204,6 +214,7 @@ class _HomeScreenState extends State<HomeScreen> {
         originalImage,
         width: 224,
         height: 224,
+        interpolation: img.Interpolation.linear,
       );
 
       // Create Float32 input
@@ -293,241 +304,621 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF9F7FC),
 
-      // ======================================================
+      // ============================================================
       // APP BAR
-      // ======================================================
+      // ============================================================
       appBar: AppBar(
         elevation: 0,
+        backgroundColor: const Color(0xFFF9F7FC),
+        surfaceTintColor: Colors.transparent,
+        automaticallyImplyLeading: false,
 
-        backgroundColor: Colors.white,
-
-        surfaceTintColor: Colors.white,
+        titleSpacing: 20,
 
         title: Row(
           children: [
             Container(
-              width: 42,
-              height: 42,
-
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
-                color: const Color(0xFF2563EB),
-
-                borderRadius: BorderRadius.circular(12),
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF7C3AED), Color(0xFFA855F7)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(14),
               ),
-
               child: const Icon(
                 Icons.psychology_rounded,
-
                 color: Colors.white,
-
-                size: 25,
+                size: 26,
               ),
             ),
 
             const SizedBox(width: 12),
 
-            const Text(
-              'NeuroScan AI',
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'NeuroScan AI',
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF211B35),
+                  ),
+                ),
 
-              style: TextStyle(
-                fontSize: 21,
+                SizedBox(height: 2),
 
-                fontWeight: FontWeight.bold,
-
-                color: Color(0xFF0F172A),
-              ),
+                Text(
+                  'Clinical Decision Support',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFF9993A8),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
+
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 18),
+            child: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: IconButton(
+                onPressed: () {},
+                icon: const Icon(
+                  Icons.notifications_none_rounded,
+                  color: Color(0xFF625D70),
+                  size: 22,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
 
-      // ======================================================
+      // ============================================================
       // BODY
-      // ======================================================
-      body: Center(
+      // ============================================================
+      body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          physics: const BouncingScrollPhysics(),
 
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 850),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
 
-            child: Column(
-              children: [
-                // ==================================================
-                // HERO
-                // ==================================================
-                Container(
-                  width: double.infinity,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ======================================================
+              // WELCOME
+              // ======================================================
 
-                  padding: const EdgeInsets.all(32),
-
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
-
-                      begin: Alignment.topLeft,
-
-                      end: Alignment.bottomRight,
-                    ),
-
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 90,
-                        height: 90,
-
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.15),
-
-                          shape: BoxShape.circle,
-                        ),
-
-                        child: const Icon(
-                          Icons.psychology_rounded,
-
-                          size: 52,
-
-                          color: Colors.white,
-                        ),
-                      ),
-
-                      const SizedBox(height: 22),
-
-                      const Text(
-                        'AI-Powered Brain MRI Analysis',
-
-                        textAlign: TextAlign.center,
-
-                        style: TextStyle(
-                          color: Colors.white,
-
-                          fontSize: 30,
-
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      const Text(
-                        'Upload a brain MRI image and use our '
-                        'deep learning model to analyze the scan.',
-
-                        textAlign: TextAlign.center,
-
-                        style: TextStyle(
-                          color: Colors.white70,
-
-                          fontSize: 16,
-
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
+              const Text(
+                'Welcome to NeuroScan 👋',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF211B35),
                 ),
+              ),
 
-                const SizedBox(height: 24),
+              const SizedBox(height: 6),
 
-                // ==================================================
-                // UPLOAD CARD
-                // ==================================================
-                Container(
-                  width: double.infinity,
+              const Text(
+                'Analyze brain MRI scans with AI-powered tools.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF9690A3),
+                  height: 1.4,
+                ),
+              ),
 
-                  padding: const EdgeInsets.all(28),
+              const SizedBox(height: 20),
 
-                  decoration: BoxDecoration(
-                    color: Colors.white,
+              // ======================================================
+              // HERO CARD
+              // ======================================================
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(22),
 
-                    borderRadius: BorderRadius.circular(24),
-
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.04),
-
-                        blurRadius: 20,
-
-                        offset: const Offset(0, 8),
-                      ),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [
+                      Color.fromARGB(255, 16, 13, 116),
+                      Color.fromARGB(255, 16, 13, 116),
+                      Color.fromARGB(255, 16, 13, 116),
                     ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
 
-                  child:
-                      selectedImageBytes == null
-                          ? _buildUploadSection()
-                          : _buildPreviewSection(),
-                ),
+                  borderRadius: BorderRadius.circular(28),
 
-                const SizedBox(height: 24),
-
-                // ==================================================
-                // FEATURES
-                // ==================================================
-                Row(
-                  children: [
-                    Expanded(
-                      child: _FeatureCard(
-                        icon: Icons.biotech_rounded,
-
-                        title: 'AI Detection',
-
-                        description: '4-class brain tumor classification',
-                      ),
-                    ),
-
-                    const SizedBox(width: 14),
-
-                    Expanded(
-                      child: _FeatureCard(
-                        icon: Icons.analytics_rounded,
-
-                        title: 'Progression',
-
-                        description: 'Compare baseline and follow-up',
-                      ),
-                    ),
-
-                    const SizedBox(width: 14),
-
-                    Expanded(
-                      child: _FeatureCard(
-                        icon: Icons.medical_services_rounded,
-
-                        title: 'Decision Support',
-
-                        description: 'Clinical information support',
-                      ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF7C3AED).withOpacity(0.22),
+                      blurRadius: 24,
+                      offset: const Offset(0, 10),
                     ),
                   ],
                 ),
 
-                const SizedBox(height: 28),
+                child: Stack(
+                  children: [
+                    // Decorative circle
+                    Positioned(
+                      right: -35,
+                      top: -35,
+                      child: Container(
+                        width: 130,
+                        height: 130,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withOpacity(0.08),
+                        ),
+                      ),
+                    ),
 
-                // ==================================================
-                // DISCLAIMER
-                // ==================================================
-                _buildDisclaimer(),
+                    Positioned(
+                      right: 45,
+                      bottom: -55,
+                      child: Container(
+                        width: 100,
+                        height: 100,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withOpacity(0.06),
+                        ),
+                      ),
+                    ),
 
-                const SizedBox(height: 24),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Small label
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 6,
+                          ),
 
-                const Text(
-                  'NeuroScan AI • Brain MRI Clinical Decision Support',
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
 
-                  textAlign: TextAlign.center,
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.auto_awesome_rounded,
+                                color: Colors.white,
+                                size: 14,
+                              ),
 
-                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                              SizedBox(width: 6),
+
+                              Text(
+                                'AI POWERED',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.7,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 18),
+
+                        const Text(
+                          'Brain MRI\nAnalysis',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 29,
+                            height: 1.08,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+
+                        const SizedBox(height: 10),
+
+                        const Text(
+                          'Detect, analyze and monitor brain tumors\nusing deep learning technology.',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12.5,
+                            height: 1.5,
+                          ),
+                        ),
+
+                        const SizedBox(height: 20),
+
+                        // Upload button
+                        SizedBox(
+                          height: 46,
+
+                          child: ElevatedButton.icon(
+                            onPressed: isSelectingImage ? null : pickMRIImage,
+
+                            icon: const Icon(
+                              Icons.upload_file_rounded,
+                              size: 19,
+                            ),
+
+                            label: const Text(
+                              'Upload MRI Scan',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: const Color(0xFF6D28D9),
+                              elevation: 0,
+
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                              ),
+
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(15),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+
+              const SizedBox(height: 26),
+              // ======================================================
+              // MRI UPLOAD / PREVIEW
+              // ======================================================
+
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: const Color(0xFFEDE8F5)),
+                ),
+                child:
+                    selectedImageBytes == null
+                        ? _buildUploadSection()
+                        : _buildPreviewSection(),
+              ),
+
+              const SizedBox(
+                height: 28,
+              ), // ======================================================
+              // MRI UPLOAD / PREVIEW
+              // ======================================================
+
+              // ======================================================
+              // SECTION TITLE
+              // ======================================================
+              const Text(
+                'Analysis Tools',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF211B35),
+                ),
+              ),
+
+              const SizedBox(height: 5),
+
+              const Text(
+                'Choose a tool to continue your analysis.',
+                style: TextStyle(fontSize: 12.5, color: Color(0xFF9690A3)),
+              ),
+
+              const SizedBox(height: 16),
+
+              // ======================================================
+              // AI DETECTION
+              // ======================================================
+              _buildDashboardToolCard(
+                icon: Icons.document_scanner_rounded,
+                iconColor: const Color(0xFF7C3AED),
+                iconBackground: const Color(0xFFF0EAFE),
+
+                title: 'MRI Classification',
+
+                subtitle: 'Detect brain tumor type using deep learning.',
+
+                tag: 'AI Detection',
+
+                onTap: pickMRIImage,
+              ),
+
+              const SizedBox(height: 13),
+
+              // ======================================================
+              // PROGRESSION
+              // ======================================================
+              _buildDashboardToolCard(
+                icon: Icons.timeline_rounded,
+                iconColor: const Color(0xFFEA580C),
+                iconBackground: const Color(0xFFFFF0E7),
+
+                title: 'Tumor Progression',
+
+                subtitle: 'Compare baseline and follow-up MRI scans.',
+
+                tag: 'Progression',
+
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const ProgressionScreen(),
+                    ),
+                  );
+                },
+              ),
+
+              const SizedBox(height: 13),
+
+              // ======================================================
+              // DECISION SUPPORT
+              // ======================================================
+              _buildDashboardToolCard(
+                icon: Icons.medical_information_rounded,
+                iconColor: const Color(0xFF0891B2),
+                iconBackground: const Color(0xFFE5F8FB),
+
+                title: 'Clinical Decision Support',
+
+                subtitle: 'Review AI findings and clinical recommendations.',
+
+                tag: 'Support',
+
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const DecisionSupportScreen(),
+                    ),
+                  );
+                },
+              ),
+
+              const SizedBox(height: 24),
+
+              // ======================================================
+              // QUICK INFORMATION
+              // ======================================================
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(17),
+
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(21),
+
+                  border: Border.all(color: const Color(0xFFEDE8F5)),
+
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.035),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
+                ),
+
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3EEFF),
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+
+                      child: const Icon(
+                        Icons.verified_user_rounded,
+                        color: Color(0xFF7C3AED),
+                        size: 24,
+                      ),
+                    ),
+
+                    const SizedBox(width: 13),
+
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+
+                        children: [
+                          Text(
+                            'AI-assisted workflow',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF29233B),
+                            ),
+                          ),
+
+                          SizedBox(height: 4),
+
+                          Text(
+                            'Use AI results together with professional clinical assessment.',
+                            style: TextStyle(
+                              fontSize: 11,
+                              height: 1.45,
+                              color: Color(0xFF9690A3),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 15),
+
+              // ======================================================
+              // DISCLAIMER
+              // ======================================================
+              _buildDisclaimer(),
+
+              const SizedBox(height: 18),
+
+              const Center(
+                child: Text(
+                  'NeuroScan AI • Brain MRI Clinical Decision Support',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(0xFFA29CAB), fontSize: 10.5),
+                ),
+              ),
+            ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDashboardToolCard({
+    required IconData icon,
+    required Color iconColor,
+    required Color iconBackground,
+    required String title,
+    required String subtitle,
+    required String tag,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(21),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(21),
+          border: Border.all(color: const Color(0xFFEDE8F5)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.035),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: iconBackground,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Icon(icon, color: iconColor, size: 26),
+            ),
+
+            const SizedBox(width: 14),
+
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF252238),
+                          ),
+                        ),
+                      ),
+
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: iconBackground,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          tag,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: iconColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 5),
+
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF777284),
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(width: 8),
+
+            Container(
+              width: 31,
+              height: 31,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3EFFA),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 14,
+                color: Color(0xFF7564A8),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1079,6 +1470,7 @@ class ResultScreen extends StatelessWidget {
                 ),
 
                 const SizedBox(height: 20),
+                // ==================================================
 
                 // ==================================================
                 // CLINICAL MESSAGE
@@ -1507,8 +1899,7 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
   // FASTAPI MRI PROGRESSION URL
   // ----------------------------------------------------------
 
-  static const String apiUrl = 'http://172.20.10.5:8000/progression/mri';
-
+  static const String apiUrl = 'http://10.0.2.2:8001/progression/mri';
   // ----------------------------------------------------------
   // SELECTED MRI FILES
   // ----------------------------------------------------------
@@ -1537,7 +1928,22 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
     if (result == null || result.files.single.path == null) {
       return;
     }
+    final fileName = result.files.single.name.toLowerCase();
 
+    if (!fileName.endsWith('.nii') && !fileName.endsWith('.nii.gz')) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: Color(0xFFDC2626),
+          content: Text(
+            'Invalid MRI file. Please select a .nii or .nii.gz file.',
+          ),
+        ),
+      );
+
+      return;
+    }
     setState(() {
       baselineMRIPath = result.files.single.path!;
     });
@@ -1556,7 +1962,22 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
     if (result == null || result.files.single.path == null) {
       return;
     }
+    final fileName = result.files.single.name.toLowerCase();
 
+    if (!fileName.endsWith('.nii') && !fileName.endsWith('.nii.gz')) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: Color(0xFFDC2626),
+          content: Text(
+            'Invalid MRI file. Please select a .nii or .nii.gz file.',
+          ),
+        ),
+      );
+
+      return;
+    }
     setState(() {
       followupMRIPath = result.files.single.path!;
     });
@@ -1617,7 +2038,12 @@ class _ProgressionScreenState extends State<ProgressionScreen> {
       // SEND REQUEST
       // ------------------------------------------------------
 
+      // SEND REQUEST
+      print('STEP 1: Sending MRI progression request...');
+
       final streamedResponse = await request.send();
+
+      print('STEP 2: Server response received.');
 
       final response = await http.Response.fromStream(streamedResponse);
 
@@ -2290,6 +2716,8 @@ class DecisionSupportScreen extends StatefulWidget {
   final String? clinicalMessage;
 
   final String? disclaimer;
+  final String? progressionStatus;
+  final double? percentageChange;
 
   const DecisionSupportScreen({
     super.key,
@@ -2297,6 +2725,8 @@ class DecisionSupportScreen extends StatefulWidget {
     this.confidence = 90.0,
     this.clinicalMessage,
     this.disclaimer,
+    this.progressionStatus,
+    this.percentageChange,
   });
 
   @override
@@ -2362,7 +2792,69 @@ class _DecisionSupportScreenState extends State<DecisionSupportScreen> {
   void _generateSupport() {
     String message;
 
-    String nextStep;
+    String nextStep = '';
+
+    if (widget.progressionStatus != null) {
+      switch (widget.progressionStatus) {
+        case 'Progressive Disease':
+          message =
+              'The follow-up MRI shows tumor progression of '
+              '${widget.percentageChange?.toStringAsFixed(2)}%. '
+              'Urgent clinical and radiological reassessment is recommended.';
+
+          nextStep =
+              'Consider prompt specialist review and further clinical assessment.';
+          break;
+
+        case 'Positive Response':
+          message =
+              'The follow-up MRI shows a positive treatment response with a '
+              '${widget.percentageChange?.abs().toStringAsFixed(2)}% reduction '
+              'in estimated tumor volume.';
+
+          nextStep =
+              'Continue clinical management and follow-up according to the treatment plan.';
+          break;
+
+        default:
+          message =
+              'The follow-up MRI shows Stable Disease with a '
+              '${widget.percentageChange?.toStringAsFixed(2)}% change '
+              'in estimated tumor volume.';
+
+          nextStep =
+              'Continue clinical and radiological follow-up as appropriate.';
+      }
+    }
+    if (widget.progressionStatus != null) {
+      switch (widget.progressionStatus) {
+        case 'Progressive Disease':
+          message =
+              'The follow-up MRI shows tumor progression of '
+              '${widget.percentageChange?.toStringAsFixed(2)}%. '
+              'Urgent clinical and radiological reassessment is recommended.';
+          nextStep =
+              'Consider prompt specialist review and further clinical assessment.';
+          break;
+
+        case 'Positive Response':
+          message =
+              'The follow-up MRI shows a positive treatment response with a '
+              '${widget.percentageChange?.abs().toStringAsFixed(2)}% reduction '
+              'in estimated tumor volume.';
+          nextStep =
+              'Continue clinical management and follow-up according to the treatment plan.';
+          break;
+
+        default:
+          message =
+              'The follow-up MRI shows Stable Disease with a '
+              '${widget.percentageChange?.toStringAsFixed(2)}% change '
+              'in estimated tumor volume.';
+          nextStep =
+              'Continue clinical and radiological follow-up as appropriate.';
+      }
+    } else {}
 
     // If FastAPI already returned a clinical message,
     // use that actual API message.
@@ -2414,32 +2906,88 @@ class _DecisionSupportScreenState extends State<DecisionSupportScreen> {
               'to interpret the AI output.';
       }
     }
+    // ----------------------------------------------------------
+    // USE API MESSAGE OR CLASSIFICATION MESSAGE
+    // ----------------------------------------------------------
 
+    if (widget.progressionStatus != null) {
+      // Progression result already has its own decision support.
+      if (widget.clinicalMessage != null &&
+          widget.clinicalMessage!.trim().isNotEmpty) {
+        message = widget.clinicalMessage!.trim();
+      }
+    } else {
+      // Classification result
+      if (widget.clinicalMessage != null &&
+          widget.clinicalMessage!.trim().isNotEmpty) {
+        message = widget.clinicalMessage!.trim();
+      } else {
+        switch (selectedClass) {
+          case 'Glioma':
+            message =
+                'The model classified the MRI as Glioma. '
+                'Clinical and radiological review is required '
+                'to confirm the finding and determine the '
+                'appropriate next steps.';
+            break;
+
+          case 'Meningioma':
+            message =
+                'The model classified the MRI as Meningioma. '
+                'Clinical and radiological review is required '
+                'to confirm the finding and determine the '
+                'appropriate next steps.';
+            break;
+
+          case 'Pituitary':
+            message =
+                'The model classified the MRI as Pituitary tumor. '
+                'Clinical and radiological review is required '
+                'to confirm the finding and determine the '
+                'appropriate next steps.';
+            break;
+
+          case 'No Tumor':
+            message =
+                'The model classified the MRI as No Tumor. '
+                'Clinical interpretation should still be '
+                'performed together with the complete '
+                'radiological assessment.';
+            break;
+
+          default:
+            message =
+                'Clinical and radiological review is required '
+                'to interpret the AI output.';
+        }
+      }
+    }
     // ----------------------------------------------------------
     // RECOMMENDED NEXT STEP
     // ----------------------------------------------------------
 
-    switch (selectedClass) {
-      case 'Glioma':
-      case 'Meningioma':
-      case 'Pituitary':
-        nextStep =
-            'Consider specialist radiological assessment '
-            'and appropriate clinical follow-up.';
-        break;
+    if (widget.progressionStatus == null) {
+      switch (selectedClass) {
+        case 'Glioma':
+        case 'Meningioma':
+        case 'Pituitary':
+          nextStep =
+              'Consider specialist radiological assessment '
+              'and appropriate clinical follow-up.';
+          break;
 
-      case 'No Tumor':
-        nextStep =
-            'Continue clinical and radiological assessment '
-            'according to the patient context.';
-        break;
+        case 'No Tumor':
+          nextStep =
+              'Continue clinical and radiological assessment '
+              'according to the patient context.';
+          break;
 
-      default:
-        nextStep =
-            'Review the MRI together with a qualified '
-            'healthcare professional.';
+        default:
+          nextStep =
+              'Review the MRI together with a qualified '
+              'healthcare professional.';
+      }
     }
-
     if (!mounted) return;
 
     setState(() {
@@ -2498,192 +3046,12 @@ class _DecisionSupportScreenState extends State<DecisionSupportScreen> {
                 // ==================================================
                 // HEADER
                 // ==================================================
-                Container(
-                  width: double.infinity,
-
-                  padding: const EdgeInsets.all(30),
-
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
-                    ),
-
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-
-                  child: const Column(
-                    children: [
-                      Icon(
-                        Icons.medical_services_rounded,
-
-                        color: Colors.white,
-
-                        size: 52,
-                      ),
-
-                      SizedBox(height: 15),
-
-                      Text(
-                        'Clinical Decision Support',
-
-                        textAlign: TextAlign.center,
-
-                        style: TextStyle(
-                          color: Colors.white,
-
-                          fontSize: 26,
-
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-
-                      SizedBox(height: 10),
-
-                      Text(
-                        'AI-assisted information to support '
-                        'clinical and radiological review.',
-
-                        textAlign: TextAlign.center,
-
-                        style: TextStyle(
-                          color: Colors.white70,
-
-                          fontSize: 14,
-
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
+                const SizedBox(height: 28),
                 const SizedBox(height: 24),
 
                 // ==================================================
                 // AI RESULT CARD
                 // ==================================================
-                Container(
-                  width: double.infinity,
-
-                  padding: const EdgeInsets.all(24),
-
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-
-                    borderRadius: BorderRadius.circular(22),
-
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-
-                    children: [
-                      const Text(
-                        'AI Prediction Information',
-
-                        style: TextStyle(
-                          fontSize: 19,
-
-                          fontWeight: FontWeight.bold,
-
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-
-                      const SizedBox(height: 20),
-
-                      // ------------------------------------------------
-                      // PREDICTED CLASS
-                      // ------------------------------------------------
-                      InputDecorator(
-                        decoration: InputDecoration(
-                          labelText: 'Predicted Class',
-
-                          prefixIcon: const Icon(Icons.category_rounded),
-
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-
-                        child: Text(
-                          selectedClass,
-
-                          style: const TextStyle(
-                            fontSize: 15,
-
-                            fontWeight: FontWeight.w600,
-
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 24),
-
-                      // ------------------------------------------------
-                      // CONFIDENCE
-                      // ------------------------------------------------
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-
-                        children: [
-                          const Text(
-                            'Model Confidence',
-
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-
-                              color: Color(0xFF334155),
-                            ),
-                          ),
-
-                          Text(
-                            '${confidence.toStringAsFixed(2)}%',
-
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-
-                              color: Color(0xFF2563EB),
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 10),
-
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-
-                        child: LinearProgressIndicator(
-                          value: confidence / 100,
-
-                          minHeight: 10,
-
-                          backgroundColor: const Color(0xFFE2E8F0),
-
-                          color: const Color(0xFF2563EB),
-                        ),
-                      ),
-
-                      const SizedBox(height: 10),
-
-                      Text(
-                        isActualAiResult
-                            ? 'Values shown above are from the AI MRI analysis.'
-                            : 'No MRI result was passed to this screen.',
-
-                        style: const TextStyle(
-                          fontSize: 12,
-
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
                 const SizedBox(height: 24),
 
                 // ==================================================
